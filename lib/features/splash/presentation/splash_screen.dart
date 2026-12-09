@@ -11,44 +11,89 @@ class SplashScreen extends StatefulWidget {
 }
 
 class _SplashScreenState extends State<SplashScreen>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _scaleAnimation;
-  late Animation<double> _fadeAnimation;
-  late Animation<Offset> _slideAnimation;
+    with TickerProviderStateMixin {
+  late AnimationController _introController;
+  late AnimationController _pulseController;
+
+  late Animation<double> _logoScale;
+  late Animation<double> _logoFade;
+  late Animation<Offset> _tradeSlide;
+  late Animation<Offset> _proSlide;
+  late Animation<double> _subtitleFade;
+  late Animation<double> _pulseScale;
+  late Animation<double> _pulseOpacity;
+
+  bool _isNavigating = false;
 
   @override
   void initState() {
     super.initState();
 
-    _controller = AnimationController(
+    // Main entrance intro controller
+    _introController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1400),
+      duration: const Duration(milliseconds: 1600),
     );
 
-    _scaleAnimation = CurvedAnimation(
-      parent: _controller,
-      curve: const Interval(0.0, 0.7, curve: Curves.easeOutBack),
+    // Continuous pulse controller for live market signal glow effect
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1500),
     );
 
-    _fadeAnimation = CurvedAnimation(
-      parent: _controller,
-      curve: const Interval(0.0, 0.6, curve: Curves.easeIn),
+    // Logo scale with elastic bounce
+    _logoScale = CurvedAnimation(
+      parent: _introController,
+      curve: const Interval(0.0, 0.55, curve: Curves.elasticOut),
     );
 
-    _slideAnimation = Tween<Offset>(
-      begin: const Offset(0, 0.3),
+    _logoFade = CurvedAnimation(
+      parent: _introController,
+      curve: const Interval(0.0, 0.4, curve: Curves.easeIn),
+    );
+
+    // Staggered text animations for TRADE (from left) and PRO (from right)
+    _tradeSlide = Tween<Offset>(
+      begin: const Offset(-0.5, 0.0),
       end: Offset.zero,
     ).animate(CurvedAnimation(
-      parent: _controller,
-      curve: const Interval(0.3, 1.0, curve: Curves.easeOutCubic),
+      parent: _introController,
+      curve: const Interval(0.35, 0.75, curve: Curves.easeOutCubic),
     ));
 
-    _controller.forward();
+    _proSlide = Tween<Offset>(
+      begin: const Offset(0.5, 0.0),
+      end: Offset.zero,
+    ).animate(CurvedAnimation(
+      parent: _introController,
+      curve: const Interval(0.45, 0.85, curve: Curves.easeOutCubic),
+    ));
 
-    // Navigate to /watchlist after splash duration
-    Timer(const Duration(milliseconds: 2200), () {
-      if (mounted) {
+    // Subtitle & Footer fade in
+    _subtitleFade = CurvedAnimation(
+      parent: _introController,
+      curve: const Interval(0.6, 1.0, curve: Curves.easeIn),
+    );
+
+    // Continuous pulse ring around logo
+    _pulseScale = Tween<double>(begin: 1.0, end: 1.45).animate(
+      CurvedAnimation(parent: _pulseController, curve: Curves.easeOutQuad),
+    );
+
+    _pulseOpacity = Tween<double>(begin: 0.6, end: 0.0).animate(
+      CurvedAnimation(parent: _pulseController, curve: Curves.easeOutQuad),
+    );
+
+    // Start animations
+    _introController.forward();
+    _pulseController.repeat();
+
+    // Trigger smooth exit transition after 2.4 seconds
+    Timer(const Duration(milliseconds: 2400), () {
+      if (mounted && !_isNavigating) {
+        setState(() {
+          _isNavigating = true;
+        });
         context.go('/watchlist');
       }
     });
@@ -56,7 +101,8 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   void dispose() {
-    _controller.dispose();
+    _introController.dispose();
+    _pulseController.dispose();
     super.dispose();
   }
 
@@ -67,140 +113,215 @@ class _SplashScreenState extends State<SplashScreen>
 
     return Scaffold(
       backgroundColor: backgroundColor,
-      body: Stack(
-        children: [
-          // Background subtle gradient glow
-          Positioned(
-            top: -100,
-            right: -100,
-            child: Container(
-              width: 300,
-              height: 300,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: AppColors.accentBlue.withValues(alpha: 0.15),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.accentBlue.withValues(alpha: 0.15),
-                    blurRadius: 100,
-                    spreadRadius: 50,
-                  ),
-                ],
+      body: AnimatedOpacity(
+        duration: const Duration(milliseconds: 300),
+        opacity: _isNavigating ? 0.0 : 1.0,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            // Ambient animated gradient background blobs
+            Positioned(
+              top: -120,
+              right: -100,
+              child: AnimatedBuilder(
+                animation: _pulseController,
+                builder: (context, child) {
+                  return Container(
+                    width: 320,
+                    height: 320,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: AppColors.accentBlue.withValues(
+                        alpha: 0.12 + (0.05 * _pulseController.value),
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.accentBlue.withValues(alpha: 0.15),
+                          blurRadius: 120,
+                          spreadRadius: 60,
+                        ),
+                      ],
+                    ),
+                  );
+                },
               ),
             ),
-          ),
-          Positioned(
-            bottom: -80,
-            left: -80,
-            child: Container(
-              width: 250,
-              height: 250,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: AppColors.greenUp.withValues(alpha: 0.12),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.greenUp.withValues(alpha: 0.12),
-                    blurRadius: 90,
-                    spreadRadius: 40,
-                  ),
-                ],
+            Positioned(
+              bottom: -100,
+              left: -90,
+              child: AnimatedBuilder(
+                animation: _pulseController,
+                builder: (context, child) {
+                  return Container(
+                    width: 280,
+                    height: 280,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: AppColors.greenUp.withValues(
+                        alpha: 0.10 + (0.05 * (1.0 - _pulseController.value)),
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.greenUp.withValues(alpha: 0.12),
+                          blurRadius: 100,
+                          spreadRadius: 50,
+                        ),
+                      ],
+                    ),
+                  );
+                },
               ),
             ),
-          ),
 
-          // Main Center Content
-          Center(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 32.0),
+            // Main Animated Center Card & Branding
+            Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  // Logo with Scale & Fade animation
+                  // Logo with Pulse Beacon Ring & Elastic Bounce Scale
                   ScaleTransition(
-                    scale: _scaleAnimation,
+                    scale: _logoScale,
                     child: FadeTransition(
-                      opacity: _fadeAnimation,
-                      child: Container(
-                        width: 96,
-                        height: 96,
-                        padding: const EdgeInsets.all(20),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(28),
-                          gradient: const LinearGradient(
-                            colors: [
-                              AppColors.accentBlue,
-                              Color(0xFF1D4ED8),
-                            ],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
+                      opacity: _logoFade,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          // Live Signal Pulsating Outer Ring
+                          AnimatedBuilder(
+                            animation: _pulseController,
+                            builder: (context, child) {
+                              return Transform.scale(
+                                scale: _pulseScale.value,
+                                child: Opacity(
+                                  opacity: _pulseOpacity.value,
+                                  child: Container(
+                                    width: 100,
+                                    height: 100,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: AppColors.greenUp,
+                                        width: 2.5,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
                           ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppColors.accentBlue.withValues(alpha: 0.4),
-                              blurRadius: 24,
-                              offset: const Offset(0, 10),
+
+                          // Main Glowing Logo Container
+                          Container(
+                            width: 104,
+                            height: 104,
+                            padding: const EdgeInsets.all(22),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(30),
+                              gradient: const LinearGradient(
+                                colors: [
+                                  AppColors.accentBlue,
+                                  Color(0xFF1E40AF),
+                                ],
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: AppColors.accentBlue.withValues(alpha: 0.45),
+                                  blurRadius: 28,
+                                  offset: const Offset(0, 12),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
-                        child: const Icon(
-                          Icons.candlestick_chart_rounded,
-                          size: 48,
-                          color: Colors.white,
-                        ),
+                            child: const Icon(
+                              Icons.candlestick_chart_rounded,
+                              size: 52,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 36),
 
-                  // Title & Subtitle with Slide & Fade animation
-                  SlideTransition(
-                    position: _slideAnimation,
-                    child: FadeTransition(
-                      opacity: _fadeAnimation,
-                      child: Column(
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Text(
-                                'TRADE',
-                                style: TextStyle(
-                                  fontSize: 32,
-                                  fontWeight: FontWeight.w900,
-                                  color: Colors.white,
-                                  letterSpacing: 2,
-                                ),
-                              ),
-                              Text(
-                                'PRO',
-                                style: TextStyle(
-                                  fontSize: 32,
-                                  fontWeight: FontWeight.w900,
-                                  color: AppColors.greenUp,
-                                  letterSpacing: 2,
-                                ),
-                              ),
-                            ],
+                  // Staggered Animated Brand Name "TRADE PRO"
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      SlideTransition(
+                        position: _tradeSlide,
+                        child: FadeTransition(
+                          opacity: _logoFade,
+                          child: const Text(
+                            'TRADE',
+                            style: TextStyle(
+                              fontSize: 34,
+                              fontWeight: FontWeight.w900,
+                              color: Colors.white,
+                              letterSpacing: 3,
+                            ),
                           ),
-                          const SizedBox(height: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      SlideTransition(
+                        position: _proSlide,
+                        child: FadeTransition(
+                          opacity: _logoFade,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
                             decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.08),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.12),
-                              ),
+                              color: AppColors.greenUp,
+                              borderRadius: BorderRadius.circular(8),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: AppColors.greenUp.withValues(alpha: 0.4),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 3),
+                                ),
+                              ],
                             ),
                             child: const Text(
-                              'REAL-TIME INDIAN STOCK EXCHANGE',
+                              'PRO',
                               style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.grey,
-                                letterSpacing: 1.2,
+                                fontSize: 30,
+                                fontWeight: FontWeight.w900,
+                                color: Colors.white,
+                                letterSpacing: 2,
                               ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Subtitle Pill with Fade Animation
+                  FadeTransition(
+                    opacity: _subtitleFade,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.12),
+                        ),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.bolt, size: 14, color: AppColors.greenUp),
+                          SizedBox(width: 4),
+                          Text(
+                            'REAL-TIME INDIAN STOCK EXCHANGE',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.grey,
+                              letterSpacing: 1.2,
                             ),
                           ),
                         ],
@@ -210,42 +331,64 @@ class _SplashScreenState extends State<SplashScreen>
                 ],
               ),
             ),
-          ),
 
-          // Bottom Loading Indicator & Footer
-          Positioned(
-            bottom: 48,
-            left: 0,
-            right: 0,
-            child: FadeTransition(
-              opacity: _fadeAnimation,
-              child: Column(
-                children: [
-                  SizedBox(
-                    width: 32,
-                    height: 32,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.5,
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        AppColors.greenUp.withValues(alpha: 0.8),
+            // Bottom Realtime Connecting Status Indicator
+            Positioned(
+              bottom: 48,
+              left: 0,
+              right: 0,
+              child: FadeTransition(
+                opacity: _subtitleFade,
+                child: Column(
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        AnimatedBuilder(
+                          animation: _pulseController,
+                          builder: (context, child) {
+                            return Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: AppColors.greenUp.withValues(
+                                  alpha: 0.4 + (0.6 * _pulseController.value),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                        const SizedBox(width: 8),
+                        const Text(
+                          'CONNECTING TO LIVE TICK FEED...',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.grey,
+                            letterSpacing: 1.0,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: 140,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          minHeight: 2.5,
+                          backgroundColor: Colors.white.withValues(alpha: 0.1),
+                          valueColor: const AlwaysStoppedAnimation<Color>(AppColors.greenUp),
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'NSE • BSE Live Feed • Zero Latency',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500,
-                      color: Colors.grey,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
